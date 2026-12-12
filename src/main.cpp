@@ -4,6 +4,7 @@
 
 #include "camera.hpp"
 #include "context.hpp"
+#include "entity.hpp"
 #include "models.hpp" 
 #include "platform.hpp" 
 #include "renderer.hpp"
@@ -24,6 +25,10 @@ class GvisApplication {
     std::unique_ptr<Camera> camera = nullptr;
     std::unique_ptr<Renderer> renderer = nullptr;
     std::unique_ptr<ResourceManager> resourceManager = nullptr;
+    std::unique_ptr<Registry> registry = nullptr;
+
+    EntityID bullid;
+
     public:
     GvisApplication(){
 
@@ -39,18 +44,30 @@ class GvisApplication {
         renderer = std::make_unique<Renderer>(*device, *context, *camera);
         setupInput();
 
-        resourceManager = std::make_unique<ResourceManager>(*device); 
-
         renderer->init();
+
+        resourceManager = std::make_unique<ResourceManager>(*device); 
+        registry = std::make_unique<Registry>(); 
+
+        auto cow_mesh = resourceManager->LoadResource<Mesh>("cow_mesh", "cow.obj");  
+        auto cow = registry->create("cow");
+        cow.attach<Transform>();
+        cow.attach<MeshComponent>(cow_mesh.Get());
+
+        auto bull = registry->create("bull");
+        bull.attach<Transform>(glm::mat4{});
+        bull.get<Transform>().setPosition({5,0,5});
+        bull.attach<MeshComponent>(cow_mesh.Get());
+        bullid = bull.ID();
+
         renderer->createPipeline(PipelineType::DefaultFill);
 
         //auto pVikingTex = resourceManager->LoadResource<Texture>("viking_tex");  
         // auto pVikingRoom = resourceManager->LoadResource<Mesh>("viking_room", "viking_room.obj");  
-        auto pCow = resourceManager->LoadResource<Mesh>("cow", "cow.obj");  
 
-        renderer->queueModel(pCow.Get());
+        renderer->queueEntity(cow);
+        renderer->queueEntity(bull);
         renderer->update();
-
     }
 
     void run(){
@@ -84,15 +101,20 @@ class GvisApplication {
 private:
     void mainLoop(){
     
+        std::cout << "STARTING RENDER LOOP\n";
         while (!platform->shouldClose()) {
             platform->poll();
+
+            registry->get<Transform>(bullid).rotate({0,0.1,0}); 
+            registry->updateTransforms();
+
             if (auto buffer = renderer->beginFrame()){
                 renderer->beginSwapchainRenderPass(*buffer);
                 renderer->endSwapchainRenderPass(*buffer);
 
                 renderer->endFrame();
                 device->idle();
-            }
+            } else std::cerr << "[WARN] cannot start frame\n";
         }
     }
 

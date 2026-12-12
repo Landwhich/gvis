@@ -147,11 +147,20 @@ void Renderer::beginSwapchainRenderPass(const vk::raii::CommandBuffer& commandBu
 }
 
 void Renderer::endSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer){
-    for (const auto& mesh : meshes) mesh->bind(commandBuffer); 
-    commandBuffers[frameIndex].bindDescriptorSets(
+    commandBuffer.bindDescriptorSets(
         vk::PipelineBindPoint::eGraphics, graphicsPipeline->layout(), 0, 
             *getDescriptorSets()[frameIndex], nullptr );
-    for (const auto& mesh : meshes) mesh->draw(commandBuffer); 
+    for (const auto& entity : models) {
+        entity.get<MeshComponent>().mesh->bind(commandBuffer); 
+        glm::mat4 modelMat{1.0f};
+        modelMat = entity.get<Transform>().matrix(); 
+        commandBuffer.pushConstants<glm::mat4>(
+            graphicsPipeline->layout(), 
+            vk::ShaderStageFlagBits::eVertex, 
+            0, modelMat 
+        ); 
+        entity.get<MeshComponent>().mesh->draw(commandBuffer);
+    }
     commandBuffer.endRendering();
 
     // After rendering, transition the swapchain image to vk::ImageLayout::ePresentSrcKHR
@@ -187,7 +196,9 @@ void Renderer::update(){
     this->createUniformBuffers();
     std::cout << " - Creating Pipeline Descriptors...\n";
     genDescriptorSet(uniformBuffers);
+    std::cout << " - Creating Command Buffers...\n";
     this->createCommandBuffers();
+    std::cout << " - Creating Synch Objects...\n";
     swapchain->createSyncObjects();
 }
 
@@ -209,8 +220,12 @@ void Renderer::createPipeline(PipelineType type) {
 }
 
 void Renderer::queueModel(Mesh* mesh){
-    mesh->createBuffers(commandPool);
-    meshes.push_back(mesh);
+
+}
+
+void Renderer::queueEntity(Entity e){
+    e.get<MeshComponent>().mesh->createBuffers(commandPool);
+    models.push_back(std::move(e));
 }
 
 void Renderer::cleanup(){ swapchain->cleanup(); }
