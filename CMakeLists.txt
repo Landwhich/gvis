@@ -33,6 +33,8 @@ set_target_properties(gvis PROPERTIES
 target_include_directories(gvis PRIVATE
     src/camera
     src/fileio
+    src/entity
+        src/entity/components
     src/platform
     src/renderer
         src/renderer/device

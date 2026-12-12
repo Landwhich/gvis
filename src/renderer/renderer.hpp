@@ -8,6 +8,7 @@
 #include "camera.hpp"
 #include "device.hpp"
 #include "descriptor_manager.hpp"
+#include "entity.hpp"
 #include "models.hpp"
 #include "pipeline.hpp"
 #include "context.hpp"
@@ -38,7 +39,7 @@ class Renderer{
     uint32_t                                frameIndex = 0;
     uint32_t                                imageIndex = 0;
 
-    std::vector<Mesh*>                      meshes{};
+    std::vector<Entity>                     models{};
 
     std::unique_ptr<DescriptorManager>      descriptorManager = nullptr;
 public:
@@ -65,6 +66,7 @@ public:
     
     void init();
     void queueModel(Mesh* mesh);
+    void queueEntity(Entity e);
     void update();
     void cleanup();
 

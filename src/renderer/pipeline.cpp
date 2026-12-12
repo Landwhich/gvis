@@ -106,12 +106,19 @@ void Pipeline::create(
     };
 
     vk::DescriptorSetLayout setLayout = descriptorLayout;
+
+    vk::PushConstantRange range {
+        .stageFlags = vk::ShaderStageFlagBits::eVertex, 
+        .offset = 0,
+        .size = sizeof(glm::mat4), // %v4float (vec4) is defined as 16 bytes
+    };
      
     // used for shader uniforms. required even if not
     vk::PipelineLayoutCreateInfo pipelineLayoutInfo{
         .setLayoutCount = 1, 
         .pSetLayouts = &setLayout,  
-        .pushConstantRangeCount = 0
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &range
     };
 
     vk::PipelineDepthStencilStateCreateInfo depthStencil{
