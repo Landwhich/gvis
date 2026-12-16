@@ -5,11 +5,11 @@
 #include "camera.hpp"
 #include "context.hpp"
 #include "entity.hpp"
-#include "models.hpp" 
+#include "mesh.hpp" 
 #include "platform.hpp" 
 #include "renderer.hpp"
 #include "resource_manager.hpp"
-#include "materials.hpp"
+#include "texture.hpp"
 // #include "vulkan_shared.h"
 
 // namespace gv = GVIS;
@@ -28,6 +28,7 @@ class GvisApplication {
     std::unique_ptr<Registry> registry = nullptr;
 
     EntityID bullid;
+    EntityID roomid;
 
     public:
     GvisApplication(){
@@ -49,16 +50,42 @@ class GvisApplication {
         resourceManager = std::make_unique<ResourceManager>(*device); 
         registry = std::make_unique<Registry>(); 
 
-        auto cow_mesh = resourceManager->LoadResource<Mesh>("cow_mesh", "cow.obj");  
+        auto width = 8.0f;
+        glm::vec3 color{0.75f};
+        Mesh::Data floor_data{
+            .vertices = {   {{width,0,width}, {color}}, {{-width,0,width}, {color}}, 
+                            {{-width,0,-width}, {color}}, {{width,0,-width}, {color}} }
+            ,   .indices = { 0, 1, 2, 3, 2, 0 }  
+        };
+        auto cow_mesh = resourceManager->LoadResource<Mesh>("cow_mesh", Mesh::Loader("cow.obj"));  
+        auto floor_mesh = resourceManager->LoadResource<Mesh>("floor", floor_data);  
+        auto room_mesh = resourceManager->LoadResource<Mesh>("room_mesh", Mesh::Loader("viking_room.obj"));  
+        auto room_tex = resourceManager->LoadResource<Texture>("tex", Texture::Loader("viking_room.png"));  
+
         auto cow = registry->create("cow");
         cow.attach<Transform>();
         cow.attach<MeshComponent>(cow_mesh.Get());
 
         auto bull = registry->create("bull");
         bull.attach<Transform>(glm::mat4{});
-        bull.get<Transform>().setPosition({5,0,5});
+        bull.get<Transform>()->setPosition({5,0,5});
         bull.attach<MeshComponent>(cow_mesh.Get());
         bullid = bull.ID();
+
+        auto floor = registry->create("floor");
+        floor.attach<Transform>();
+        floor.get<Transform>()->setPosition({0,-5,0});
+        floor.attach<MeshComponent>(floor_mesh.Get());
+        floor.attach<TextureComponent>(room_tex.Get());
+
+        auto room = registry->create("viking_room");
+        room.attach<Transform>(glm::mat4{});
+        room.get<Transform>()->setPosition({-5,-5,15});
+        room.get<Transform>()->rotate({glm::radians(-90.f), 0, 0});
+        room.get<Transform>()->scale({3,3,3});
+        room.attach<MeshComponent>(room_mesh.Get());
+        room.attach<TextureComponent>(room_tex.Get());
+        roomid = room.ID();
 
         renderer->createPipeline(PipelineType::DefaultFill);
 
@@ -67,6 +94,8 @@ class GvisApplication {
 
         renderer->queueEntity(cow);
         renderer->queueEntity(bull);
+        renderer->queueEntity(floor);
+        renderer->queueEntity(room);
         renderer->update();
     }
 
@@ -81,21 +110,6 @@ class GvisApplication {
         if(platform->init(WIDTH, HEIGHT, name) != EXIT_SUCCESS)
             throw std::runtime_error("failed to create glfw window");
     }
-
-    void setupInput() {
-        platform->setKey(GLFW_KEY_L,            [this]{ platform->close(); });
-        platform->setKey(GLFW_KEY_W,            [this]{ camera->keyboardCallback(Camera::Direction::FORWARD); });
-        platform->setKey(GLFW_KEY_S,            [this]{ camera->keyboardCallback(Camera::Direction::BACKWARD); });
-        platform->setKey(GLFW_KEY_SPACE,        [this]{ camera->keyboardCallback(Camera::Direction::UP); });
-        platform->setKey(GLFW_KEY_E,            [this]{ camera->keyboardCallback(Camera::Direction::UP); });
-        platform->setKey(GLFW_KEY_Q,            [this]{ camera->keyboardCallback(Camera::Direction::DOWN); });
-        platform->setKey(GLFW_KEY_A,            [this]{ camera->keyboardCallback(Camera::Direction::LEFT); });
-        platform->setKey(GLFW_KEY_D,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
-
-        platform->setScrollCallback([&cam = camera](double x, double y) { cam->zoomCallback( y ); });
-
-        platform->setCursorCallback([&cam = camera](double x, double y) { cam->cursorCallback({ x, y }); });
-    }
         
 
 private:
@@ -105,7 +119,9 @@ private:
         while (!platform->shouldClose()) {
             platform->poll();
 
-            registry->get<Transform>(bullid).rotate({0,0.1,0}); 
+            registry->get<Transform>(bullid)->rotate({0,glm::radians(2.0f),0}); 
+            registry->get<Transform>(roomid)->rotate({glm::radians(0.6f), glm::radians(3.6f),0}); 
+
             registry->updateTransforms();
 
             if (auto buffer = renderer->beginFrame()){
@@ -118,13 +134,29 @@ private:
         }
     }
 
+    void setupInput() {
+        platform->setKey(GLFW_KEY_L,            [this]{ platform->close(); });
+        //platform->setKey(GLFW_KEY_ESC,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
+
+        platform->setKey(GLFW_KEY_W,            [this]{ camera->keyboardCallback(Camera::Direction::FORWARD); });
+        platform->setKey(GLFW_KEY_S,            [this]{ camera->keyboardCallback(Camera::Direction::BACKWARD); });
+        platform->setKey(GLFW_KEY_SPACE,        [this]{ camera->keyboardCallback(Camera::Direction::UP); });
+        platform->setKey(GLFW_KEY_E,            [this]{ camera->keyboardCallback(Camera::Direction::UP); });
+        platform->setKey(GLFW_KEY_Q,            [this]{ camera->keyboardCallback(Camera::Direction::DOWN); });
+        platform->setKey(GLFW_KEY_A,            [this]{ camera->keyboardCallback(Camera::Direction::LEFT); });
+        platform->setKey(GLFW_KEY_D,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
+
+        platform->setScrollCallback([&cam = camera](double x, double y) { cam->zoomCallback( y ); });
+
+        platform->setCursorCallback([&cam = camera](double x, double y) { cam->cursorCallback({ x, y }); });
+    }
+
     void cleanup(){
         platform->cleanup();
         renderer->cleanup();
     }
 };
 
-// throw std::runtime_error("failed");
 int main(){
     GvisApplication gvis;
 

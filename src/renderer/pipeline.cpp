@@ -5,22 +5,21 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/hash.hpp>
 
-#include "models.hpp"
+#include "mesh.hpp"
 #include "pipeline.hpp"
 #include "shaders.hpp"
-#include "vulkan_shared.h"
 
-namespace gv = GVIS;
 
 Pipeline::Pipeline(
     const vk::raii::Device& device 
-    ,   const vk::raii::DescriptorSetLayout& descriptorLayout
+    , const std::array<vk::raii::DescriptorSetLayout, 
+      static_cast<size_t>(DescriptorManager::Layout::COUNT)>& layouts   
     ,   const PipelineType pipelineType
     ,   const vk::SurfaceFormatKHR swapchainSurfaceFormat 
     ,   vk::Format depthFormat   
 ) 
     : device(device)
-    ,   descriptorLayout(descriptorLayout)
+    ,   descriptorLayouts(layouts)
 {
 
     if (device == nullptr) throw std::runtime_error("device is invalid");
@@ -105,7 +104,10 @@ void Pipeline::create(
         .pAttachments = &colorBlendAttachment
     };
 
-    vk::DescriptorSetLayout setLayout = descriptorLayout;
+    std::array<vk::DescriptorSetLayout, static_cast<size_t>(DescriptorManager::Layout::COUNT)> setLayout = { 
+            *descriptorLayouts[static_cast<size_t>(DescriptorManager::Layout::GLOBAL)]
+        ,   *descriptorLayouts[static_cast<size_t>(DescriptorManager::Layout::MATERIAL)]
+    };
 
     vk::PushConstantRange range {
         .stageFlags = vk::ShaderStageFlagBits::eVertex, 
@@ -115,8 +117,8 @@ void Pipeline::create(
      
     // used for shader uniforms. required even if not
     vk::PipelineLayoutCreateInfo pipelineLayoutInfo{
-        .setLayoutCount = 1, 
-        .pSetLayouts = &setLayout,  
+        .setLayoutCount = static_cast<size_t>(DescriptorManager::Layout::COUNT), 
+        .pSetLayouts = setLayout.data(),  
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &range
     };

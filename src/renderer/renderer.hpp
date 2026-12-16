@@ -4,15 +4,17 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include <memory>
+#include <cstdint>
 
 #include "camera.hpp"
+#include "context.hpp"
 #include "device.hpp"
 #include "descriptor_manager.hpp"
 #include "entity.hpp"
-#include "models.hpp"
+#include "mesh.hpp"
 #include "pipeline.hpp"
-#include "context.hpp"
 #include "swapchain.hpp"
+#include "texture.hpp"
 #include <vulkan_shared.h>
 
 class Renderer{
@@ -29,10 +31,6 @@ class Renderer{
     vk::raii::CommandPool                   commandPool = nullptr;
     std::vector<vk::raii::CommandBuffer>    commandBuffers;
 
-    vk::raii::Image                         depthImage = nullptr;
-    vk::raii::DeviceMemory                  depthImageMemory = nullptr;
-    vk::raii::ImageView                     depthImageView = nullptr;
-
     std::vector<vk::raii::Buffer>           uniformBuffers;
     std::vector<vk::raii::DeviceMemory>     uniformBuffersMemory;
     std::vector<void *>                     uniformBuffersMapped;
@@ -40,6 +38,7 @@ class Renderer{
     uint32_t                                imageIndex = 0;
 
     std::vector<Entity>                     models{};
+    std::unique_ptr<Texture>                defaultTex;
 
     std::unique_ptr<DescriptorManager>      descriptorManager = nullptr;
 public:
@@ -75,6 +74,15 @@ public:
     void createPipeline(const PipelineType type);
 
 private:
+
+    // default 1x1 white texture for non texured primitves
+    void createDefaultTex();
+    vk::raii::Image                 defaultTextureImage = nullptr;
+    vk::raii::DeviceMemory          defaultTextureImageMemory = nullptr;
+    vk::raii::ImageView             defaultTextureImageView = nullptr;   
+    vk::raii::Sampler               defaultTextureSampler = nullptr;
+    vk::raii::DescriptorSet         defaultTexSet = nullptr;
+
     // * * * * * * * * * * * * 
     //
     //renderer/rendererResources.cpp
@@ -101,38 +109,7 @@ private:
      */
     void updateUniformBuffer(uint32_t currentImage);
 
-    void createDepthResources();
-
-    void descriptorSetup();
-    void genDescriptorSet(const std::vector<vk::raii::Buffer>& uniformBuffers) const; 
-    const std::vector<vk::raii::DescriptorSet>& getDescriptorSets() const {
-        return descriptorManager->getSets();}
-
-
-    // texture loading
-    // * * * * * * * * * * * * 
-    /*
-     * Textures should always get stored in GPU granted they aren't getting 
-     * frequently updated (they shouldn't be), and we have the vram for them
-     * To do this images are staged in host and then sent to GPU
-     */ 
-    // void createTextureImage(
-    //     fs::path imageName
-    //     ,   vk::raii::Image& textureImage
-    //     ,   vk::raii::DeviceMemory textureImageMemory
-    // );
-
-    // void createTextureImageView(
-    //     vk::raii::Image& textureImage
-    //     ,   vk::raii::ImageView& textureImageView 
-    // );
-
-    // /*
-    //  * Sampler enables filters and transforms for the image before
-    //  * passing texels to shader
-    //  * Is independant of images and image views and can be used across multiple
-    //  */
-    // void createTextureSampler(vk::raii::Sampler& textureSampler);
+    void createTextureResources();
 
     //renderer/pipelineResources.cpp
     // * * * * * * * * * * * * 
@@ -142,8 +119,6 @@ private:
         vk::PipelineStageFlags2 src_stage_mask, vk::PipelineStageFlags2 dst_stage_mask,
         vk::ImageAspectFlags image_aspect_flags
     );
-    // queries for first supported format in a list of candidates
-    vk::Format findDepthFormat();
 
     void copyBuffer(
             vk::raii::Buffer &srcBuffer, 

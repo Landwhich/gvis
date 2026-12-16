@@ -40,21 +40,81 @@ void Renderer::updateUniformBuffer(uint32_t currentImage) {
     memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
 }
 
-void Renderer::createDepthResources(){
-    vk::Format depthFormat = findDepthFormat();
+void Renderer::createTextureResources(){
+    uint32_t width = 1;
+    uint32_t height = 1;
+    uint32_t pixelWidth = 4;
+    vk::DeviceSize  imageSize = width * height * pixelWidth;
 
-    std::tie(this->depthImage, this->depthImageMemory) = device.createImage(
-        swapchain->extent.width, 
-        swapchain->extent.height, 
-        // this->msaaSamples,
-        depthFormat, 
-        vk::ImageTiling::eOptimal, 
-        vk::ImageUsageFlagBits::eDepthStencilAttachment, 
-        vk::MemoryPropertyFlagBits::eDeviceLocal
+    auto [stagingBuffer, stagingBufferMemory] = device.createBuffer(
+        imageSize
+        ,   vk::BufferUsageFlagBits::eTransferSrc
+        ,   vk::MemoryPropertyFlagBits::eHostVisible 
+        | vk::MemoryPropertyFlagBits::eHostCoherent
     );
 
-    depthImageView = device.createImageView(
-            depthImage, depthFormat, vk::ImageAspectFlagBits::eDepth, 1); 
+    std::array<unsigned char, 4> pixel{ 255, 255, 255, 255 };  
+    void* data = stagingBufferMemory.mapMemory(0, imageSize);  
+    memcpy(data, pixel.data(), imageSize);
+    stagingBufferMemory.unmapMemory();
+
+    std::tie(defaultTextureImage, defaultTextureImageMemory) = device.createImage(
+    width
+    ,   height
+    ,   vk::Format::eR8G8B8A8Srgb
+    ,   vk::ImageTiling::eOptimal
+    ,   vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled
+    ,   vk::MemoryPropertyFlagBits::eDeviceLocal
+    );
+
+    vk::raii::CommandBuffer commandBuffer = gv::vkutil::BeginSingleTimeCommands(
+        commandPool, device.getDevice());
+        gv::vkutil::TransitionImageLayout(
+        commandBuffer
+        ,   defaultTextureImage
+        ,   vk::ImageLayout::eUndefined
+        ,   vk::ImageLayout::eTransferDstOptimal
+        ,   1 //mip level placeholder
+    );
+    gv::vkutil::CopyBufferToImage(
+        commandBuffer, stagingBuffer,defaultTextureImage, 
+        static_cast<uint32_t>(width), static_cast<uint32_t>(height)
+    );
+    gv::vkutil::TransitionImageLayout(
+        commandBuffer
+        ,   defaultTextureImage
+        ,   vk::ImageLayout::eTransferDstOptimal
+        ,   vk::ImageLayout::eShaderReadOnlyOptimal
+        ,   1 // mip level placeholder
+    );
+
+    gv::vkutil::EndSingleTimeCommands(std::move(commandBuffer), device.getQueue());
+
+    // image views from renderer
+    defaultTextureImageView = device.createImageView(
+    *defaultTextureImage, vk::Format::eR8G8B8A8Srgb, vk::ImageAspectFlagBits::eColor , 1);
+
+    vk::PhysicalDeviceProperties properties = device.getPhysicalDevice().getProperties();
+    vk::SamplerCreateInfo samplerInfo{
+    // filtering options for over and under samples
+        .magFilter               = vk::Filter::eLinear,
+        .minFilter               = vk::Filter::eLinear,
+        .mipmapMode              = vk::SamplerMipmapMode::eLinear,
+        .mipLodBias              = 0.0f,
+        .minLod                  = 0.0f,
+        .maxLod                  = vk::LodClampNone,
+    // address modes for repeating textures per axis
+        .addressModeU            = vk::SamplerAddressMode::eRepeat,
+        .addressModeV            = vk::SamplerAddressMode::eRepeat,
+        .addressModeW            = vk::SamplerAddressMode::eRepeat,
+        .anisotropyEnable        = vk::True, .maxAnisotropy           = properties.limits.maxSamplerAnisotropy,
+        .borderColor             = vk::BorderColor::eIntOpaqueBlack,
+        .unnormalizedCoordinates = vk::False,
+        .compareEnable           = vk::False,
+        .compareOp               = vk::CompareOp::eAlways
+    };
+    // samplerInfo.minLod = static_cast<float>(mipLevels / 2);
+    defaultTextureSampler = vk::raii::Sampler(device.getDevice(), samplerInfo);
 }
 
 void Renderer::createCommandPool(){
@@ -119,19 +179,3 @@ void Renderer::transition_image_layout(
     commandBuffers[frameIndex].pipelineBarrier2(dependency_info);
 }
 
-vk::Format Renderer::findDepthFormat() {
-    return device.findSupportedFormat(
-        {vk::Format::eD32Sfloat, vk::Format::eD32SfloatS8Uint, vk::Format::eD24UnormS8Uint}
-        ,   vk::ImageTiling::eOptimal
-        ,   vk::FormatFeatureFlagBits::eDepthStencilAttachment
-    );
-}
-
-void Renderer::descriptorSetup() {
-    descriptorManager->createDescriptorSetLayout(); 
-}
-
-void Renderer::genDescriptorSet(const std::vector<vk::raii::Buffer>& uniformBuffers) const {
-    descriptorManager->createDescriptorPool(); 
-    descriptorManager->createDescriptorSets(uniformBuffers);
-}

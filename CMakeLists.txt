@@ -39,6 +39,7 @@ target_include_directories(gvis PRIVATE
     src/renderer
         src/renderer/device
     src/resource
+        src/resource/model
     src/time
     src/vkutil
 )

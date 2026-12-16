@@ -68,7 +68,8 @@ bool Platform::init(
     glfwSetScrollCallback(this->window, this->scrollCallbackDispatch);
     glfwSetCursorPosCallback(this->window, this->cursorCallbackDispatch);
 
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    //glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
 
     return EXIT_SUCCESS;
 }
@@ -119,3 +120,9 @@ void Platform::cleanup(){
     if (this->window) glfwDestroyWindow(this->window);
     this->window = nullptr;
 }
+
+//void Platform::cursorFocused(bool focus){
+//    auto cursorState = focus ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_ENABLE;
+//    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+//}
+    

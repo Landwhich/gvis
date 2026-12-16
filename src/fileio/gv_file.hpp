@@ -3,6 +3,25 @@
 #include <fstream>
 
 namespace GVIS{
+    // TODO: smart filetype return 
+    //enum class FileType{
+    //    obj
+    //,   png
+    //};
+    namespace DIRS{
+        constexpr std::string Resources{"resources/"}; 
+        constexpr std::string Models{Resources + "models/"}; 
+        constexpr std::string Textures{Resources + "textures/"}; 
+    }
+
+    [[nodiscard]] static constexpr std::string read_model(const std::string& filename){
+        return DIRS::Models + filename; 
+    }
+
+    [[nodiscard]] static constexpr std::string read_texture(const std::string& filename){
+        return DIRS::Textures + filename; 
+    }
+    
 
     [[maybe_unused]] static std::vector<char> readFile(const std::string& filename) {
         std::ifstream file(filename, std::ios::ate | std::ios::binary);

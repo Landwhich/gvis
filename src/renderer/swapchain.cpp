@@ -53,7 +53,8 @@ void Swapchain::createImageViews() {
     }
 }
 
-/* Swap chain setup 
+/*  
+ * Swap chain setup
  */
 void Swapchain::create(){
     vk::SurfaceCapabilitiesKHR surfaceCapabilities = device.getPhysicalDevice().getSurfaceCapabilitiesKHR(*context.surface);
@@ -107,7 +108,26 @@ void Swapchain::recreate(){
     cleanup();
     create();
     createImageViews();
+    createDepthResources();
 }
+
+void Swapchain::createDepthResources(){
+    vk::Format depthFormat = findDepthFormat();
+
+    std::tie(this->depthImage, this->depthImageMemory) = device.createImage(
+        extent.width, 
+        extent.height, 
+        // this->msaaSamples,
+        depthFormat, 
+        vk::ImageTiling::eOptimal, 
+        vk::ImageUsageFlagBits::eDepthStencilAttachment, 
+        vk::MemoryPropertyFlagBits::eDeviceLocal
+    );
+
+    depthImageView = device.createImageView(
+            depthImage, depthFormat, vk::ImageAspectFlagBits::eDepth, 1); 
+}
+
 
 vk::Extent2D Swapchain::chooseSwapExtent(vk::SurfaceCapabilitiesKHR const &capabilities) {
     if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max())
@@ -144,4 +164,12 @@ vk::PresentModeKHR Swapchain::chooseSwapPresentMode(std::vector<vk::PresentModeK
         [](const vk::PresentModeKHR value) { return vk::PresentModeKHR::eMailbox == value; }) ?
         vk::PresentModeKHR::eMailbox
         : vk::PresentModeKHR::eFifo;
+}
+
+vk::Format Swapchain::findDepthFormat() {
+    return device.findSupportedFormat(
+        {vk::Format::eD32Sfloat, vk::Format::eD32SfloatS8Uint, vk::Format::eD24UnormS8Uint}
+        ,   vk::ImageTiling::eOptimal
+        ,   vk::FormatFeatureFlagBits::eDepthStencilAttachment
+    );
 }

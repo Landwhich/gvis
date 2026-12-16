@@ -1,8 +1,11 @@
 #define VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
 #include <vulkan/vulkan_raii.hpp>
 
+#include <array>
 #include <cstdint>
 #include <type_traits>
+
+#include "descriptor_manager.hpp"
 
 enum class PipelineType : uint32_t{
     // Masks:
@@ -20,16 +23,18 @@ constexpr PipelineType operator&(const PipelineType& left, const PipelineType& r
 }
 
 class Pipeline{
-    const vk::raii::Device&                 device;
-    const vk::raii::DescriptorSetLayout&    descriptorLayout;
-
-    vk::raii::Pipeline                      vkpipeline = nullptr; 
-    vk::raii::PipelineLayout                pipelineLayout = nullptr;
+    const vk::raii::Device&                             device;
+    const std::array<vk::raii::DescriptorSetLayout, 
+          static_cast<size_t>(DescriptorManager::Layout::COUNT)>&   
+                                                        descriptorLayouts; 
+    vk::raii::Pipeline                                  vkpipeline = nullptr; 
+    vk::raii::PipelineLayout                            pipelineLayout = nullptr;
 
   public:
     explicit Pipeline(
         const vk::raii::Device& device
-        , const vk::raii::DescriptorSetLayout& descriptorLayout
+        , const std::array<vk::raii::DescriptorSetLayout, 
+          static_cast<size_t>(DescriptorManager::Layout::COUNT)>&   
         , const PipelineType pipelineType
         , const vk::SurfaceFormatKHR swapchainSurfaceFormat 
         , vk::Format depthFormat   

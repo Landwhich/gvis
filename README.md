@@ -1,31 +1,38 @@
-## GVIS engine... or sandbox... or sim... not sure what I'm doing here yet. 
-(Gvis pronounced as: a small german child saying geewiz)
+## GVIS engine / sandbox / sim / what have you
+<sup><sub>*(GVIS /giːvis/: as in a small german child saying geewiz)*</sup></sub>
 
-Vulkan-based engine project from scratch cause I can. Most of this is based off the vulkan tutorials by khronos cause I actually have no idea what I'm doing. 
+Vulkan-based engine project from scratch because I can. Mostly based off khronos tutorials by as I have little to no clue. 
 
-Currently supports:
-- Mac 14 with MoltenVK
-
-I'll keep track of a few small ideas / milestones on this project here and the rest on my little project site: [here](https://quartz.frederich.ca/3D-Graphics-Project)
 ![alt text](image.png)
+
+### Currently supports:
+- Mac 14 with MoltenVK
+- Windows (soon)
+
+*I'll keep track of a few small ideas / milestones on this project here and the rest on my little project site:* [here](https://quartz.frederich.ca/3D-Graphics-Project)
+
+- [x] **Resources** (small ECS, resource tracker, smart texture and model loading)
+- [ ] **A Little Bit of Spice** (Nice camera, AA, better pipelines, )
+
 ### Project looks like this guy ⭣
 ```
 .
-├── include 
+├── include [using stb and obj rn]
 ├── resources
 │   ├── models
 │   └── textures
 ├── shaders
 └── src
-    ├── fileio
-    ├── platform
+    ├── camera
+    ├── entity [small ECS]
+    │   └── components
+    ├── fileio [my own common fileops]
+    ├── platform [glfw]
     ├── renderer
-    │   ├── descriptors
-    │   ├── device
-    │   ├── pipeline
-    │   └── shaders [ shader helpers ]
-    ├── resource [ manager and models ]
-    └── vkutils
+    │   └── device [passed around]
+    ├── resource [manager and models]
+    ├── time
+    └── vkutils [slowly removing this]
 ```
 
 ### Building the Project
@@ -36,7 +43,9 @@ cmake --build build --target run
 ```
 
 ### Dependencies
-- cmake
-- MoltenVK
-- stb_image
-- tinyobj
+- `cmake`
+- `MoltenVK`
+- `stb_image`
+- `tinyobj`
+- `GLFW`
+- `GLM`
