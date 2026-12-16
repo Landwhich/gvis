@@ -11,23 +11,22 @@
 
 #include <array>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "resource_manager.hpp"
-#include "materials.hpp"
 #include "device.hpp"
 
 namespace fs = std::filesystem;
 
 // forward decls
-class Renderer;
 struct Mesh : public Resource {
   public:
     struct Vertex {
         glm::vec3 pos;
         glm::vec3 color;
-        //glm::vec2 texCoord;
+        glm::vec2 texCoord{0.5f};
 
         /*
         * Vertex bindings describe the "rate" at which vertices are parsed
@@ -37,18 +36,30 @@ struct Mesh : public Resource {
         /*
         * Vertex attributes are each grouping of data: pos, colour, tex etc...
         */
-        static std::array<vk::VertexInputAttributeDescription, 2> getAttributeDescriptions();
+        static std::array<vk::VertexInputAttributeDescription, 3> getAttributeDescriptions();
 
         bool operator==(const Vertex& other) const {
-            //return pos == other.pos && color == other.color && texCoord == other.texCoord;
-            return pos == other.pos && color == other.color;
+            return pos == other.pos && color == other.color && texCoord == other.texCoord;
         }
     };
 
-    explicit Mesh(const std::string& id, const VulkanDevice& device, const fs::path& path) 
+    struct Data{
+        std::vector<Vertex> vertices;
+        std::vector<uint32_t> indices;
+    };
+
+    static Data Loader(fs::path filename);
+
+    explicit Mesh(const std::string& id, const VulkanDevice& device, Data data) 
         : Resource(id)
         ,   device(device)
-        ,   modelPath(path) {};
+        ,   data(std::move(data)) {};
+    explicit Mesh(const std::string& id, const VulkanDevice& device, 
+            std::vector<Vertex> vertices, std::vector<uint32_t> indices) 
+        : Resource(id)
+        ,   device(device) 
+        ,   data(Mesh::Data{std::move(vertices), std::move(indices)})
+    {};
     ~Mesh() { Unload(); }
 
     bool doLoad() override;
@@ -65,22 +76,21 @@ struct Mesh : public Resource {
 
     const VulkanDevice&         device;
 
-    std::vector<uint32_t>       indices; 
-    std::vector<Vertex>         vertices; 
+    std::optional<Mesh::Data>   data{};
     vk::raii::Buffer            vertexBuffer = nullptr; 
     vk::raii::Buffer            indexBuffer = nullptr; 
     vk::raii::DeviceMemory      vertexBufferMemory = nullptr;
     vk::raii::DeviceMemory      indexBufferMemory = nullptr;
 
-    const fs::path& modelPath;
+    fs::path modelPath;
 
 };
 namespace std {
     template<> struct hash<Mesh::Vertex> {
         size_t operator()(Mesh::Vertex const& vertex) const {
             return ((hash<glm::vec3>()(vertex.pos) 
-            ^ (hash<glm::vec3>()(vertex.color) << 1)) >> 1); 
-//            ^ (hash<glm::vec2>()(vertex.texCoord) << 1);
+            ^ (hash<glm::vec3>()(vertex.color) << 1)) >> 1) 
+            ^ (hash<glm::vec2>()(vertex.texCoord) << 1);
         }
     };
 }

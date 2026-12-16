@@ -2,9 +2,10 @@
 
 #include <string>
 #include <type_traits>
-#include <iostream>
+// #include <iostream>
 
 #include "mesh_component.hpp"
+#include "texture_component.hpp"
 #include "transform_component.hpp"
 
 using EntityID = uint32_t;
@@ -27,50 +28,69 @@ class Entity {
     Entity& attach(Args&&... args);
 
     template<typename T>
-    T& get() const;
+    T* get() const;
 
     const inline EntityID ID() {return this->id;} 
 
   private:
     std::string name;
-    Registry* reg =  nullptr;
+    Registry* reg = nullptr;
     EntityID id = 0 ;
 };
-
 class Registry {
   public:
     Entity create(const std::string name) {
-        return Entity{name, this, ++nextID}; 
+        const EntityID id = nextID++;
+        const size_t requiredSize = static_cast<size_t>(id) + 1;
+
+        if (requiredSize > meshes.size()) {
+            meshes.resize(requiredSize);
+            transforms.resize(requiredSize);
+            textures.resize(requiredSize);
+        }
+
+        return Entity{name, this, id};
     }
+
     
     template<typename T, typename... Args>
     void add(EntityID id, Args&&... args){
         if constexpr (std::is_same<T, Transform>::value)
-            transforms.emplace(id, std::move(std::make_unique<Transform>(args...))); 
+            transforms.at(id) = std::move(std::make_unique<Transform>(args...)); 
         else if constexpr (std::is_same<T, MeshComponent>::value)
-            meshes.emplace(id, std::move(std::make_unique<MeshComponent>(args...))); 
+            meshes.at(id) = std::move(std::make_unique<MeshComponent>(args...)); 
+        else if constexpr (std::is_same<T, TextureComponent>::value)
+            textures.at(id) = std::move(std::make_unique<TextureComponent>(args...)); 
+        else 
+            static_assert(false && "component type not supported");
     }
 
     template<typename T>
-    T& get(EntityID id){
+    T* get(EntityID id){
         if constexpr (std::is_same<T, Transform>::value)
-            return *transforms[id];          
+            return transforms[id].get();          
         else if constexpr (std::is_same<T, MeshComponent>::value)
-            return *meshes[id];          
+            return meshes[id].get();          
+        else if constexpr (std::is_same<T, TextureComponent>::value)
+            return textures[id].get();          
+        else 
+            static_assert(false && "component type not supported");
     }
-    
+
     void updateTransforms();
 
   private:
     EntityID nextID{0};
-    std::unordered_map<EntityID, std::unique_ptr<Transform>> transforms;
-    std::unordered_map<EntityID, std::unique_ptr<MeshComponent>> meshes;
+    std::vector<std::unique_ptr<Transform>> transforms;
+    std::vector<std::unique_ptr<MeshComponent>> meshes;
+    std::vector<std::unique_ptr<TextureComponent>> textures;
 };
 
 
 void inline Registry::updateTransforms(){
-    for (int i{}; i < nextID; ++i){
-        this->get<Transform>(i+1).update();
+    for (int i{0}; i < nextID; ++i){
+        if (auto t = this->get<Transform>(i))
+            t->update();
     }
 }
 
@@ -81,7 +101,7 @@ Entity& Entity::attach(Args&&... args){
 }
 
 template<typename T>
-T& Entity::get() const{
+T* Entity::get() const{
     return reg->get<T>(this->id);
 }
 

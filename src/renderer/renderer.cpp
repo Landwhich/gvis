@@ -23,7 +23,7 @@ vk::raii::CommandBuffer* Renderer::beginFrame(){
 
     if (result == vk::Result::eErrorOutOfDateKHR) {
         swapchain->recreate();
-        createDepthResources();
+        swapchain->createDepthResources();
         return nullptr;
     }
 
@@ -94,7 +94,7 @@ void Renderer::beginSwapchainRenderPass(const vk::raii::CommandBuffer& commandBu
         vk::ImageAspectFlagBits::eColor
     );
     transition_image_layout(
-        *depthImage,
+        *swapchain->depthImage,
         vk::ImageLayout::eUndefined,
         vk::ImageLayout::eDepthAttachmentOptimal,
         vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
@@ -118,7 +118,7 @@ void Renderer::beginSwapchainRenderPass(const vk::raii::CommandBuffer& commandBu
         .clearValue  = clearColor
     };
     vk::RenderingAttachmentInfo depthAttachmentInfo = {
-        .imageView   = depthImageView,
+        .imageView   = swapchain->depthImageView,
         .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
         .loadOp      = vk::AttachmentLoadOp::eClear,
         .storeOp     = vk::AttachmentStoreOp::eDontCare,
@@ -148,18 +148,36 @@ void Renderer::beginSwapchainRenderPass(const vk::raii::CommandBuffer& commandBu
 
 void Renderer::endSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer){
     commandBuffer.bindDescriptorSets(
-        vk::PipelineBindPoint::eGraphics, graphicsPipeline->layout(), 0, 
-            *getDescriptorSets()[frameIndex], nullptr );
+        vk::PipelineBindPoint::eGraphics
+        , graphicsPipeline->layout()
+        , static_cast<size_t>(DescriptorManager::Layout::GLOBAL)
+        , *descriptorManager->globalSet()[frameIndex]
+        , nullptr 
+    );
+
     for (const auto& entity : models) {
-        entity.get<MeshComponent>().mesh->bind(commandBuffer); 
-        glm::mat4 modelMat{1.0f};
-        modelMat = entity.get<Transform>().matrix(); 
+        if (auto mc = entity.get<MeshComponent>())
+            mc->mesh->bind(commandBuffer); 
+        glm::mat4 modelMat{1.0f} ;
+        if (auto t = entity.get<Transform>())
+            modelMat = t->matrix(); 
         commandBuffer.pushConstants<glm::mat4>(
             graphicsPipeline->layout(), 
             vk::ShaderStageFlagBits::eVertex, 
             0, modelMat 
         ); 
-        entity.get<MeshComponent>().mesh->draw(commandBuffer);
+        vk::DescriptorSet texSet = this->defaultTexSet;
+        if (auto texComp = entity.get<TextureComponent>())
+            texSet = texComp->texture->descriptor;
+        commandBuffer.bindDescriptorSets(
+            vk::PipelineBindPoint::eGraphics
+            , graphicsPipeline->layout()
+            , static_cast<size_t>(DescriptorManager::Layout::MATERIAL)
+            , texSet 
+            , nullptr 
+        );
+        if (auto mc = entity.get<MeshComponent>())
+            mc->mesh->draw(commandBuffer);
     }
     commandBuffer.endRendering();
 
@@ -183,19 +201,17 @@ void Renderer::init(){
     this->createCommandPool();
     std::cout << " - Creating Descriptor Manager...\n";
     descriptorManager = std::make_unique<DescriptorManager>(device.getDevice());
-    descriptorSetup();
 }
 
 void Renderer::update(){
     std::cout << " - Creating Resources...\n";
-    this->createDepthResources();
-    // this->createTextureImage();
-    // this->createTextureImageView();
-    // this->createTextureSampler();
-
+    swapchain->createDepthResources();
     this->createUniformBuffers();
-    std::cout << " - Creating Pipeline Descriptors...\n";
-    genDescriptorSet(uniformBuffers);
+    this->createTextureResources();
+    this->defaultTexSet = descriptorManager->createTexSet(
+            this->defaultTextureSampler, this->defaultTextureImageView);
+    std::cout << " - Creating Global Pipeline Descriptors...\n";
+    descriptorManager->createGlobalSet(uniformBuffers); 
     std::cout << " - Creating Command Buffers...\n";
     this->createCommandBuffers();
     std::cout << " - Creating Synch Objects...\n";
@@ -206,12 +222,20 @@ void Renderer::createPipeline(PipelineType type) {
     std::cout << " - Creating Pipeline...\n";
     switch (type & PipelineType::CategoryMask) {
     case PipelineType::Fill:
-        graphicsPipeline = std::make_unique<Pipeline>(device.getDevice(), 
-            descriptorManager->getLayout(), type, swapchain->surfaceFormat, findDepthFormat());
+        graphicsPipeline = std::make_unique<Pipeline>(
+                device.getDevice()
+            ,   descriptorManager->layouts()
+            ,   type
+            ,   swapchain->surfaceFormat
+            ,   swapchain->findDepthFormat());
         break;
     case PipelineType::Line:
-        graphicsPipeline = std::make_unique<Pipeline>(device.getDevice(), 
-            descriptorManager->getLayout(), type, swapchain->surfaceFormat, findDepthFormat());
+        graphicsPipeline = std::make_unique<Pipeline>(
+                device.getDevice()
+            ,   descriptorManager->layouts()
+            ,   type
+            ,   swapchain->surfaceFormat
+            ,   swapchain->findDepthFormat());
         break;
     default:
         assert(false && "Pipeline Type not suported");
@@ -224,105 +248,21 @@ void Renderer::queueModel(Mesh* mesh){
 }
 
 void Renderer::queueEntity(Entity e){
-    e.get<MeshComponent>().mesh->createBuffers(commandPool);
+    if (auto mc = e.get<MeshComponent>()){
+        mc->mesh->createBuffers(commandPool);
+    }
+    if (auto tc = e.get<TextureComponent>()){
+        if (tc->texture->descriptor == nullptr){
+            auto tex = tc->texture;
+            tex->createTextureImage(commandPool);
+            tex->createTextureImageView();
+            tex->createTextureSampler();
+            tex->descriptor = descriptorManager->createTexSet(tex->sampler(), tex->view());
+        }
+        
+    }
     models.push_back(std::move(e));
 }
 
 void Renderer::cleanup(){ swapchain->cleanup(); }
-
-// void Renderer::createTextureImage(
-//     fs::path imageName
-//     ,   vk::raii::Image& textureImage
-//     ,   vk::raii::DeviceMemory textureImageMemory
-// ){
-//     int             texWidth, texHeight, texChannels;
-//     stbi_uc*        pixels = stbi_load(imageName.string().c_str(), &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
-// 
-//     if (!pixels)
-//         throw std::runtime_error(std::string("could not load texture: [stbi] ") + stbi_failure_reason());
-// 
-//     vk::DeviceSize  imageSize = texWidth * texHeight * 4;
-//     
-//     auto [stagingBuffer, stagingBufferMemory] = gv::vkutil::CreateBuffer(
-//             device.getDevice()
-//         ,   device.getPhysicalDevice()
-//         ,   imageSize
-//         ,   vk::BufferUsageFlagBits::eTransferSrc
-//         ,   vk::MemoryPropertyFlagBits::eHostVisible 
-//         | vk::MemoryPropertyFlagBits::eHostCoherent
-//     );
-// 
-//     void* data = stagingBufferMemory.mapMemory(0, imageSize);
-//     memcpy(data, pixels, imageSize);
-//     stagingBufferMemory.unmapMemory();
-// 
-//     stbi_image_free(pixels);
-// 
-//     std::tie(textureImage, textureImageMemory) = GVIS::vkutil::CreateImage(
-//             device.getDevice()
-//         ,   device.getPhysicalDevice()
-//         ,   texWidth
-//         ,   texHeight
-//         ,   vk::Format::eR8G8B8A8Srgb
-//         ,   vk::ImageTiling::eOptimal
-//         ,   vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled
-//         ,   vk::MemoryPropertyFlagBits::eDeviceLocal
-//     );
-// 
-//     vk::raii::CommandBuffer commandBuffer = gv::vkutil::BeginSingleTimeCommands(
-//             commandPool, device.getDevice());
-//     gv::vkutil::TransitionImageLayout(
-//         commandBuffer
-//         ,   textureImage
-//         ,   vk::ImageLayout::eUndefined
-//         ,   vk::ImageLayout::eTransferDstOptimal
-//         ,   1 // mip level placeholder
-//     );
-//     gv::vkutil::CopyBufferToImage(
-//         commandBuffer, stagingBuffer, textureImage, 
-//         static_cast<uint32_t>(texWidth), static_cast<uint32_t>(texHeight)
-//     );
-//     gv::vkutil::TransitionImageLayout(
-//         commandBuffer
-//         ,   textureImage
-//         ,   vk::ImageLayout::eTransferDstOptimal
-//         ,   vk::ImageLayout::eShaderReadOnlyOptimal
-//         ,   1 // mip level placeholder
-//     );
-//     gv::vkutil::EndSingleTimeCommands(std::move(commandBuffer), device.getQueue());
-// }
-// 
-// void Renderer::createTextureImageView(
-//     vk::raii::Image& textureImage
-//     ,   vk::raii::ImageView& textureImageView 
-// ){
-//     // image views from renderer
-//     textureImageView = gv::vkutil::CreateImageView(
-//             device.getDevice(), *textureImage, vk::Format::eR8G8B8A8Srgb, vk::ImageAspectFlagBits::eColor , 1);
-// }
-// 
-// void Renderer::createTextureSampler(vk::raii::Sampler& textureSampler) {
-//     vk::PhysicalDeviceProperties properties = device.getPhysicalDevice().getProperties();
-//     vk::SamplerCreateInfo samplerInfo{
-//         // filtering options for over and under samples
-//         .magFilter               = vk::Filter::eLinear,
-//         .minFilter               = vk::Filter::eLinear,
-//         .mipmapMode              = vk::SamplerMipmapMode::eLinear,
-//         .mipLodBias              = 0.0f,
-//         .minLod                  = 0.0f,
-//         .maxLod                  = vk::LodClampNone,
-//         // address modes for repeating textures per axis
-//         .addressModeU            = vk::SamplerAddressMode::eRepeat,
-//         .addressModeV            = vk::SamplerAddressMode::eRepeat,
-//         .addressModeW            = vk::SamplerAddressMode::eRepeat,
-//         .anisotropyEnable        = vk::True,
-//         .maxAnisotropy           = properties.limits.maxSamplerAnisotropy,
-//         .borderColor             = vk::BorderColor::eIntOpaqueBlack,
-//         .unnormalizedCoordinates = vk::False,
-//         .compareEnable           = vk::False,
-//         .compareOp               = vk::CompareOp::eAlways
-//     };
-//     // samplerInfo.minLod = static_cast<float>(mipLevels / 2);
-//     textureSampler = vk::raii::Sampler(device.getDevice(), samplerInfo);
-// }
 

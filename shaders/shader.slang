@@ -13,9 +13,9 @@
  */
 
 struct VSInput {
-    float3 inPosition;
-    float3 inColor;
-//    float2 inTexCoord;
+    [[vk::location(0)]] float3 inPosition;
+    [[vk::location(1)]] float3 inColor;
+    [[vk::location(2)]] float2 inTexCoord;
 };
 
 struct UniformBuffer {
@@ -25,6 +25,9 @@ struct UniformBuffer {
 
 [[vk::binding(0, 0)]]
 ConstantBuffer<UniformBuffer> ubo;
+
+[[vk::binding(0, 1)]]
+Sampler2D texture;
 
 struct PushConstant {
     float4x4 model;
@@ -37,9 +40,9 @@ PushConstant push;
 
 struct VSOutput
 {
-    float4 pos : SV_Position;
-    float3 fragColor;
-  //  float2 fragTexCoord;
+    float4 pos              : SV_Position;
+    float3 fragColor        : COLOR0;
+    float2 fragTexCoord     : TEXCOORD0;
 };
 
 [shader("vertex")]
@@ -47,12 +50,11 @@ VSOutput vertMain(VSInput input) {
     VSOutput output;
     output.pos = mul(ubo.proj, mul(ubo.view, mul(push.model, float4(input.inPosition, 1.0))));
     output.fragColor = input.inColor;
-    //output.fragTexCoord = input.inTexCoord;
+    output.fragTexCoord = input.inTexCoord;
     return output;
 }
 
 [shader("fragment")]
 float4 fragMain(VSOutput vertIn) : SV_TARGET {
-    //return float4(vertIn.fragColor * texture.Sample(vertIn.fragTexCoord).rgb, 1.0);
-    return float4(float3(1.0), 1.0);
+    return float4(vertIn.fragColor * texture.Sample(vertIn.fragTexCoord).rgb, 1.0);
 }

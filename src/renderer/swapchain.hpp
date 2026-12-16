@@ -37,6 +37,9 @@ struct Swapchain{
 
     void recreate();
 
+    // queries for first supported format in a list of candidates
+    vk::Format findDepthFormat();
+    void createDepthResources();
     /*
      * Images are created in 'Renderer::createImageView()' 
      * reserves space in the swapchain imageViews vector and fills it with image 
@@ -64,7 +67,7 @@ struct Swapchain{
 
 
     const VulkanDevice&                     device;
-    GraphicsContext&                        context; 
+    const GraphicsContext&                  context; 
 
     vk::raii::SwapchainKHR                  swapChain = nullptr;
 
@@ -73,6 +76,10 @@ struct Swapchain{
 
     std::vector<vk::Image>                  images;
     std::vector<vk::raii::ImageView>        imageViews;
+
+    vk::raii::Image                         depthImage = nullptr;
+    vk::raii::DeviceMemory                  depthImageMemory = nullptr;
+    vk::raii::ImageView                     depthImageView = nullptr;
 
     std::vector<vk::raii::Semaphore>        presentCompleteSemaphores; 
     std::vector<vk::raii::Semaphore>        renderFinishedSemaphores; 
