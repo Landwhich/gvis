@@ -10,12 +10,15 @@
 #include "renderer.hpp"
 #include "resource_manager.hpp"
 #include "texture.hpp"
+
+#include "gv_time.hpp"
 // #include "vulkan_shared.h"
 
 // namespace gv = GVIS;
 
 static constexpr uint32_t WIDTH = 800;
 static constexpr uint32_t HEIGHT = 600;
+static constexpr std::string WINDOW_NAME = "ooOOo gee-vis"; 
 constexpr float aspect = static_cast<float>(WIDTH) / static_cast<float>(HEIGHT); 
 
 class GvisApplication {
@@ -42,7 +45,7 @@ class GvisApplication {
         };
         device = std::make_unique<VulkanDevice>(*context, config); 
         camera = std::make_unique<Camera>(45.0f, aspect, 0.1f, 100.0f);
-        renderer = std::make_unique<Renderer>(*device, *context, *camera);
+        renderer = std::make_unique<Renderer>(*device, *context, camera.get());
         setupInput();
 
         renderer->init();
@@ -53,8 +56,8 @@ class GvisApplication {
         auto width = 8.0f;
         glm::vec3 color{0.75f};
         Mesh::Data floor_data{
-            .vertices = {   {{width,0,width}, {color}}, {{-width,0,width}, {color}}, 
-                            {{-width,0,-width}, {color}}, {{width,0,-width}, {color}} }
+            .vertices = {   {{width,0,width}, {color}, {1,1}} , {{-width,0,width}, {color}, {0,1}}, 
+                            {{-width,0,-width}, {color}, {0,0}}, {{width,0,-width}, {color}, {1,0}} }
             ,   .indices = { 0, 1, 2, 3, 2, 0 }  
         };
         auto cow_mesh = resourceManager->LoadResource<Mesh>("cow_mesh", Mesh::Loader("cow.obj"));  
@@ -96,7 +99,7 @@ class GvisApplication {
         renderer->queueEntity(bull);
         renderer->queueEntity(floor);
         renderer->queueEntity(room);
-        renderer->update();
+        renderer->setResources();
     }
 
     void run(){
@@ -106,16 +109,15 @@ class GvisApplication {
 
     void createPlatform(){
         platform = Platform::getInstance();
-        const std::string name{"oooOOoo Geeevis"}; 
-        if(platform->init(WIDTH, HEIGHT, name) != EXIT_SUCCESS)
+        if(platform->init(WIDTH, HEIGHT, WINDOW_NAME) != EXIT_SUCCESS)
             throw std::runtime_error("failed to create glfw window");
     }
         
 
 private:
-    void mainLoop(){
-    
+    void mainLoop(){ 
         std::cout << "STARTING RENDER LOOP\n";
+        auto start = gv::Time::Now();
         while (!platform->shouldClose()) {
             platform->poll();
 
@@ -123,20 +125,29 @@ private:
             registry->get<Transform>(roomid)->rotate({glm::radians(0.6f), glm::radians(3.6f),0}); 
 
             registry->updateTransforms();
-
+            
             if (auto buffer = renderer->beginFrame()){
                 renderer->beginSwapchainRenderPass(*buffer);
+
+
                 renderer->endSwapchainRenderPass(*buffer);
 
                 renderer->endFrame();
                 device->idle();
             } else std::cerr << "[WARN] cannot start frame\n";
+
+            auto delta = gv::Time::Stop(start);
+            renderer->update(delta);
+
+            std::string title {" | Frametime: " + std::to_string(delta) + "ms FPS: " + std::to_string(1000/delta)};
+            platform->setWindowTitle(WINDOW_NAME + title);
         }
     }
 
     void setupInput() {
         platform->setKey(GLFW_KEY_L,            [this]{ platform->close(); });
-        //platform->setKey(GLFW_KEY_ESC,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
+        platform->setKey(GLFW_KEY_ESCAPE,       [this]{ platform->lockCursor(false); camera->mouseLifted(); });
+        platform->setKey(GLFW_MOUSE_BUTTON_1,   [this]{ platform->lockCursor(true); });
 
         platform->setKey(GLFW_KEY_W,            [this]{ camera->keyboardCallback(Camera::Direction::FORWARD); });
         platform->setKey(GLFW_KEY_S,            [this]{ camera->keyboardCallback(Camera::Direction::BACKWARD); });

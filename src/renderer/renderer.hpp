@@ -21,7 +21,7 @@ class Renderer{
 
     GraphicsContext&                        context;
     const VulkanDevice&                     device;
-    const Camera&                           camera;
+    Camera* const                           camera;
 
     std::unique_ptr<Swapchain>              swapchain = nullptr;
     std::unique_ptr<Pipeline>               graphicsPipeline = nullptr;
@@ -42,7 +42,7 @@ class Renderer{
 
     std::unique_ptr<DescriptorManager>      descriptorManager = nullptr;
 public:
-    Renderer(const VulkanDevice& device, GraphicsContext& context, const Camera& camera);
+    Renderer(const VulkanDevice& device, GraphicsContext& context, Camera* const camera);
 
     Renderer(const Renderer&) = delete;
     Renderer& operator=(Renderer&) = delete;
@@ -64,9 +64,10 @@ public:
     void endSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer);
     
     void init();
+    void setResources();
     void queueModel(Mesh* mesh);
     void queueEntity(Entity e);
-    void update();
+    void update(float deltaTime);
     void cleanup();
 
     // * * * * * * 

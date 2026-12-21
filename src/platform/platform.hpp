@@ -15,12 +15,15 @@ private:
     std::string   windowName; 
     std::unordered_map<int, std::function<void()>> keyCallbacks;
     std::function<void(int, int)> resize_cb;
+    std::function<void(double, double)> mouse_cb;
     std::function<void(double, double)> scroll_cb;
     std::function<void(double, double)> cursor_cb;
     static void keyCallbackDispatch(GLFWwindow* window, int key, int scancode,
         int action, int mode);
-    static void scrollCallbackDispatch(GLFWwindow* w, double yoff, double xoff);
+    static void mouseCallbackDispatch(GLFWwindow* w, int button, int action, 
+        int mods);
     static void cursorCallbackDispatch(GLFWwindow* w, double ypos, double xpos);
+    static void scrollCallbackDispatch(GLFWwindow* w, double ypos, double xpos);
      
 public:
     // keeping deleted methods public 
@@ -52,6 +55,9 @@ public:
         this->cursor_cb = (std::move(cb)); }
 
     bool createWindowSurface(vk::raii::Instance* instance, VkSurfaceKHR* surface);
+    void inline setWindowTitle(const std::string& name) { 
+        glfwSetWindowTitle(window, name.c_str()); }
+    void lockCursor(bool lock);
     void* getWindowUserPointer();
     void setWindowUserPointer(void* renderer);
     void setResizeCallback(std::function<void(int, int)> cb);

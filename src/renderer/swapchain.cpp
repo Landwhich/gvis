@@ -157,9 +157,11 @@ vk::SurfaceFormatKHR Swapchain::chooseSwapSurfaceFormat(const std::vector<vk::Su
 }
 
 vk::PresentModeKHR Swapchain::chooseSwapPresentMode(std::vector<vk::PresentModeKHR> const &availablePresentModes) {
-    assert(std::ranges::any_of(availablePresentModes, [](auto presentMode) { 
+    assert(std::ranges::any_of(availablePresentModes, 
+        [](auto presentMode) { 
         return presentMode == vk::PresentModeKHR::eFifo; 
     }));
+    // return vk::PresentModeKHR::eImmediate; 
     return std::ranges::any_of(availablePresentModes,
         [](const vk::PresentModeKHR value) { return vk::PresentModeKHR::eMailbox == value; }) ?
         vk::PresentModeKHR::eMailbox
