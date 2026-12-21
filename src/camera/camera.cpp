@@ -1,10 +1,7 @@
 #include "camera.hpp"
 
 #include <cmath>
-
-#include "gv_time.hpp"
-
-namespace gv = GVIS;
+#include <limits>
 
 Camera::Camera(
     float fov
@@ -17,6 +14,8 @@ Camera::Camera(
     ,   aspectRatio{ aspectRatio } 
     ,   nearPlane{ nearPlane } 
     ,   farPlane{ farPlane } 
+    //  velocity and state referencing new values 
+    ,   target_position{ position } 
 { }
 
 const glm::mat4 Camera::getProjection() const {
@@ -27,7 +26,15 @@ const glm::mat4 Camera::getProjection() const {
 }
 
 const glm::mat4 Camera::getView() const {
+    //lerp = lerp > std::numeric_limits<glm::vec3>::epsilon() ? lerp : 0;  
     return glm::lookAt(position, position + front(), worldUp);
+}
+
+
+void Camera::update(float deltaTime) {
+    // Frame-rate-independent smoothing; t stays between 0 and 1.
+    const float t = 1.0f - std::exp(-acceleration * deltaTime);
+    position = glm::mix(position, target_position, t);
 }
 
 const glm::vec3 Camera::front() const {
@@ -39,34 +46,36 @@ const glm::vec3 Camera::front() const {
 }
 
 void Camera::cursorCallback(glm::vec2 mouse){
-    if (firstMouse) { lastCursorPos = mouse; firstMouse = false; }
-    this->yaw += (this->lastCursorPos.x - mouse.x) * mouseSpeed;
-    this->pitch += 
-        glm::clamp((this->lastCursorPos.y - mouse.y) * mouseSpeed, -89.0f, 89.0f);
-    this->lastCursorPos = mouse;
+    if (movement_paused) { 
+        last_cursor_pos = mouse; 
+        movement_paused = false; 
+    }
+    yaw     += (last_cursor_pos.x - mouse.x) * mouseSpeed;
+    pitch   += (last_cursor_pos.y - mouse.y) * mouseSpeed;
+    pitch   = std::clamp(pitch, clamp.first, clamp.second);
+    last_cursor_pos = mouse;
 }
 
 void Camera::keyboardCallback(Direction direction){
-    auto time = gv::Time::DeltaTime(); 
-    auto frontV = this->front();
-    auto rightV = glm::cross(frontV, worldUp);
+    auto front_vector = front();
+    auto right_vector = glm::cross(front_vector, worldUp);
+    glm::vec3 accel = glm::vec3{ 0.0f };
     
     switch(direction) {  
-        case Direction::FORWARD:   accelVec += frontV * movementSpeed; break;   
-        case Direction::BACKWARD:  accelVec -= frontV * movementSpeed; break;   
-        case Direction::UP:        accelVec += worldUp * movementSpeed; break;   
-        case Direction::DOWN:      accelVec -= worldUp * movementSpeed; break;   
-        case Direction::RIGHT:     accelVec += rightV * movementSpeed; break;   
-        case Direction::LEFT:      accelVec -= rightV * movementSpeed; break;   
+        case Direction::FORWARD:   accel += front_vector;   break;   
+        case Direction::BACKWARD:  accel -= front_vector;   break;   
+        case Direction::UP:        accel += worldUp;        break;   
+        case Direction::DOWN:      accel -= worldUp;        break;   
+        case Direction::RIGHT:     accel += right_vector;   break;   
+        case Direction::LEFT:      accel -= right_vector;   break;   
+
         default: break; 
     }
-
-    position += (accelVec * time);
-    accelVec = glm::vec3{ 0.0f };
+    target_position += accel * movementSpeed;
 }
 
 void Camera::zoomCallback(float yoff){
-    this->position += front() * yoff * scrollSpeed;
+    target_position += front() * yoff * scrollSpeed;
 }
 
 

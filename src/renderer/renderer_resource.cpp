@@ -25,7 +25,9 @@ void Renderer::createUniformBuffers() {
     }
 }
 
-void Renderer::updateUniformBuffer(uint32_t currentImage) {
+void Renderer::updateUniformBuffer(
+        uint32_t currentImage
+) {
     // static means it keeps initial start timestamp
     // const float time = Time::DeltaTime();
 
@@ -35,8 +37,8 @@ void Renderer::updateUniformBuffer(uint32_t currentImage) {
     //     ,   time * glm::radians(00.0f)
     //     ,   glm::vec3(1.0f, 0.0f, 0.0f)
     // );
-    ubo.view = camera.getView();
-    ubo.proj = camera.getProjection();
+    ubo.view = camera->getView();
+    ubo.proj = camera->getProjection();
     memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
 }
 

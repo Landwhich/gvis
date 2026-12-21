@@ -6,7 +6,7 @@
 namespace gv = GVIS;
 
 Renderer::Renderer(
-    const VulkanDevice& device, GraphicsContext& context, const Camera& camera
+    const VulkanDevice& device, GraphicsContext& context, Camera* const camera
 ) 
     :   context{context}
     ,   device{device}
@@ -41,8 +41,6 @@ vk::raii::CommandBuffer* Renderer::beginFrame(){
 }
 
 void Renderer::endFrame(){
-    updateUniformBuffer(frameIndex);
-
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
     const vk::SubmitInfo submitInfo{
         .waitSemaphoreCount   = 1,
@@ -203,13 +201,18 @@ void Renderer::init(){
     descriptorManager = std::make_unique<DescriptorManager>(device.getDevice());
 }
 
-void Renderer::update(){
+void Renderer::update(float deltaTime) {
+    if (camera) { camera->update(deltaTime); }
+    updateUniformBuffer(this->frameIndex);
+}
+
+void Renderer::setResources(){
     std::cout << " - Creating Resources...\n";
     swapchain->createDepthResources();
     this->createUniformBuffers();
     this->createTextureResources();
     this->defaultTexSet = descriptorManager->createTexSet(
-            this->defaultTextureSampler, this->defaultTextureImageView);
+    this->defaultTextureSampler, this->defaultTextureImageView);
     std::cout << " - Creating Global Pipeline Descriptors...\n";
     descriptorManager->createGlobalSet(uniformBuffers); 
     std::cout << " - Creating Command Buffers...\n";

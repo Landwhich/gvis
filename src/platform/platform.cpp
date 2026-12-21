@@ -20,6 +20,15 @@ Platform::~Platform() {
     glfwTerminate();
 }
 
+void Platform::mouseCallbackDispatch(GLFWwindow* window, 
+    int key, int action, int mode
+) {
+    if (action != GLFW_PRESS) return;
+    auto* self = static_cast<Platform*>(glfwGetWindowUserPointer(window));
+    auto it = self->keyCallbacks.find(key);
+    if (it != self->keyCallbacks.end() && it->second) it->second();
+}
+
 void Platform::keyCallbackDispatch(
     GLFWwindow* window, 
     int key, int scancode,
@@ -65,12 +74,13 @@ bool Platform::init(
     this->cursor_cb = std::move(cursorCallback); 
     // setting internal callbacks
     glfwSetKeyCallback(this->window, keyCallbackDispatch); 
+    glfwSetMouseButtonCallback(this->window, mouseCallbackDispatch);
     glfwSetScrollCallback(this->window, this->scrollCallbackDispatch);
     glfwSetCursorPosCallback(this->window, this->cursorCallbackDispatch);
 
-    //glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
-
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    //glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
+        
     return EXIT_SUCCESS;
 }
 
@@ -121,8 +131,8 @@ void Platform::cleanup(){
     this->window = nullptr;
 }
 
-//void Platform::cursorFocused(bool focus){
-//    auto cursorState = focus ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_ENABLE;
-//    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-//}
+void Platform::lockCursor(bool lock){
+    auto cursorState = lock ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
+    glfwSetInputMode(window, GLFW_CURSOR, cursorState);
+}
     
